@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SKOTOS — {{ snap.ort_name }}</title>
+  <link rel="stylesheet" href="/static/skotos.css">
+</head>
+<body class="game-page">
+
+<!-- ════════════════════════════════════════════
+     TOP BAR
+════════════════════════════════════════════ -->
+<header class="topbar">
+  <a href="/" class="topbar-logo">SKOTOS</a>
+  <div class="topbar-center">
+    <span class="autosave-indicator" id="autosave-indicator">✓ Gespeichert</span>
+  </div>
+  <div class="topbar-right">
+    <button class="icon-btn" id="btn-map-toggle"     title="Karte">🗺</button>
+    <button class="icon-btn" id="btn-journal-toggle" title="Tagebuch">📖</button>
+    <button class="icon-btn" id="btn-codex-toggle"   title="Codex">📜</button>
+    <button class="icon-btn" id="btn-stats-toggle"   title="Statistiken">📊</button>
+    <button class="icon-btn" id="btn-audio-toggle"   title="Umgebungsklang">🔇</button>
+    <button class="icon-btn" id="btn-settings"       title="Einstellungen">⚙</button>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════════
+     MAIN LAYOUT
+════════════════════════════════════════════ -->
+<div class="game-wrapper">
+
+  <!-- ── SIDEBAR ────────────────────────────── -->
+  <aside class="sidebar">
+
+    <!-- Charakter -->
+    <div class="sidebar-section" id="sec-char">
+      <div class="char-header">
+        <span class="char-rune" id="s-char-rune">⚔</span>
+        <div class="char-info">
+          <div class="char-name">{{ snap.player_name }}</div>
+          <div class="char-meta">
+            <span class="klasse-badge">{{ snap.klasse }}</span>
+            <span class="level-badge">LVL <span id="s-level">{{ snap.level }}</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- HP Bar -->
+      <div class="vital-row">
+        <div class="vital-label-row">
+          <span class="vital-lbl">HP</span>
+          <span class="vital-val"><span id="s-hp">{{ snap.hp }}</span> / <span id="s-maxhp">{{ snap.max_hp }}</span></span>
+        </div>
+        <div class="vital-bar">
+          <div class="vital-bar-fill hp-fill" id="s-hp-bar" style="width:{{ snap.hp_pct }}%"></div>
+        </div>
+      </div>
+
+      <!-- XP Bar -->
+      <div class="vital-row">
+        <div class="vital-label-row">
+          <span class="vital-lbl">XP</span>
+          <span class="vital-val"><span id="s-xp">{{ snap.xp }}</span> / <span id="s-nextxp">{{ snap.next_xp }}</span></span>
+        </div>
+        <div class="vital-bar">
+          <div class="vital-bar-fill xp-fill" id="s-xp-bar" style="width:{{ [100, (snap.xp * 100 // [snap.next_xp, 1]|max)]|min }}%"></div>
+        </div>
+      </div>
+
+      <!-- Stat Grid -->
+      <div class="stat-grid">
+        <div class="stat-cell atk-cell">
+          <span class="stat-cell-lbl">Angriff</span>
+          <span class="stat-cell-val" id="s-atk">{{ snap.atk }}</span>
+        </div>
+        <div class="stat-cell def-cell">
+          <span class="stat-cell-lbl">Verteid.</span>
+          <span class="stat-cell-val" id="s-df">{{ snap.df }}</span>
+        </div>
+        <div class="stat-cell gold-cell">
+          <span class="stat-cell-lbl">Gold</span>
+          <span class="stat-cell-val" id="s-gold">{{ snap.gold }}</span>
+        </div>
+        <div class="stat-cell kill-cell">
+          <span class="stat-cell-lbl">Kills</span>
+          <span class="stat-cell-val" id="s-kills">{{ snap.kills }}</span>
+        </div>
+      </div>
+
+      <div class="status-tags" id="s-tags"></div>
+    </div>
+
+    <!-- Ort & Ausgänge -->
+    <div class="sidebar-section" id="sec-ort">
+      <div class="section-header" style="cursor:default;margin-bottom:6px;">
+        <span class="section-title">Ort</span>
+      </div>
+      <div class="ort-banner">
+        <div class="ort-name" id="s-ort-name">{{ snap.ort_name }}</div>
+      </div>
+      <div class="exits-wrap" id="s-exits">
+        {% for exit in snap.exits %}
+        <button class="exit-btn" onclick="sendCmd('ich gehe {{ exit }}')"><span class="exit-arrow">›</span>{{ exit }}</button>
+        {% endfor %}
+      </div>
+      <div id="sec-ort-actions">
+        {% if snap.npc %}
+        <button class="action-btn npc-action" id="npc-talk-btn" data-npc-id="{{ snap.npc.id }}">
+          💬 {{ snap.npc.name }} ansprechen
+        </button>
+        {% endif %}
+        {% if snap.shop_loc %}
+        <button class="action-btn shop-action" onclick="openShop()">⚖ Waren kaufen</button>
+        {% endif %}
+        {% if snap.in_arena %}
+        <button class="action-btn arena-action" onclick="openArena()">☠ Kampf annehmen</button>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Inventar -->
+    <div class="sidebar-section collapsible" id="sec-inv">
+      <div class="section-header toggle-header" data-target="inv-body" onclick="toggleSidebarSection('inv-body', this)">
+        <span class="section-title">Inventar</span>
+        <span class="inv-count-badge" id="inv-count">{{ snap.inventar|length }}</span>
+        <span class="collapse-arrow open" id="inv-arrow">▼</span>
+      </div>
+      <div class="collapsible-body" id="inv-body">
+        {% if snap.inventar %}
+        {% for item in snap.inventar %}
+        <div class="inv-item" onclick="toggleItemExpand(this)">
+          <div class="inv-item-main">
+            <span class="inv-icon">◆</span>
+            <span class="inv-name">{{ item.name }}</span>
+            {% if item.is_usable %}
+            <button class="inv-use-btn" onclick="event.stopPropagation();sendCmd('benutze {{ item.name }}')">NUTZEN</button>
+            {% endif %}
+          </div>
+          <div class="inv-desc">{{ item.desc }}</div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="inv-empty">— Leer —</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Skill -->
+    <div class="sidebar-section" id="sec-skill">
+      <div class="section-header" style="cursor:default;">
+        <span class="section-title">Fähigkeit</span>
+        <span class="skill-ready-badge {% if snap.skill_ready %}ready{% else %}charging{% endif %}" id="s-skill-badge">
+          {% if snap.skill_ready %}BEREIT{% else %}LÄDT…{% endif %}
+        </span>
+      </div>
+      <div class="skill-block">
+        <div class="skill-name" id="s-skill-name">{{ snap.skill_name }}</div>
+        <div class="skill-desc" id="s-skill-desc">{{ snap.skill_desc }}</div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── MAIN AREA ───────────────────────────── -->
+  <div class="main-area">
+
+    <!-- Game Log -->
+    <div class="game-log" id="game-log">
+      <!-- Initial entry rendered server-side (no JS dependency) -->
+      <div class="log-entry system">
+        <span class="log-loc">— {{ snap.ort_name }} —</span>
+      </div>
+    </div>
+
+    <!-- Typing indicator -->
+    <div class="typing-indicator" id="typing-indicator" style="display:none">
+      <span></span><span></span><span></span>
+    </div>
+
+    <!-- Combat Panel -->
+    <div class="combat-panel hidden" id="combat-panel">
+      <div class="combat-header">
+        <span class="combat-foe-name" id="c-foe-name">—</span>
+        <span class="combat-runde" id="c-runde">Runde 1</span>
+      </div>
+      <div class="combat-bars">
+        <div>
+          <div class="bar-label"><span id="c-foe-label">Feind</span><span id="c-fhp">?/?</span></div>
+          <div class="bar"><div class="bar-fill foe-fill" id="c-foe-bar" style="width:100%"></div></div>
+        </div>
+        <div>
+          <div class="bar-label"><span>Du</span><span id="c-php">?/?</span></div>
+          <div class="bar"><div class="bar-fill hp-fill" id="c-php-bar" style="width:100%"></div></div>
+        </div>
+      </div>
+      <div class="combat-actions">
+        <button class="combat-btn" onclick="doCombat('angriff')">⚔ Angreifen</button>
+        <button class="combat-btn skill-btn" id="c-skill-btn" onclick="doCombat('skill')">⚡ Skill</button>
+        <button class="combat-btn" onclick="doCombat('verteidigen')">🛡 Verteidigen</button>
+        <button class="combat-btn flee-btn" onclick="doCombat('fliehen')">💨 Fliehen</button>
+      </div>
+      <div class="combat-items" id="c-items-row"></div>
+    </div>
+
+    <!-- Input Area -->
+    <div class="input-area">
+      <div class="context-hints" id="context-hints"></div>
+      <div class="input-row">
+        <textarea id="game-input"
+          placeholder="Was tust du?"
+          rows="2"
+          maxlength="500"
+          autocomplete="off"
+          spellcheck="false"></textarea>
+        <button class="send-btn" id="send-btn">→</button>
+      </div>
+    </div>
+
+  </div><!-- /main-area -->
+</div><!-- /game-wrapper -->
+
+
+<!-- ════════════════════════════════════════════
+     OVERLAYS
+════════════════════════════════════════════ -->
+
+<!-- Map Overlay -->
+<div class="overlay hidden" id="overlay-map">
+  <div class="overlay-panel large">
+    <div class="overlay-header">
+      <span>KARTE DER SCHATTEN</span>
+      <button class="overlay-close" onclick="closeOverlay('overlay-map')">✕</button>
+    </div>
+    <svg id="world-map-svg" viewBox="0 0 250 280" class="world-map-svg"></svg>
+    <div class="map-legend">
+      <span class="legend-current">● Aktuell</span>
+      <span class="legend-visited">● Besucht</span>
+      <span class="legend-unknown">● Unbekannt</span>
+    </div>
+  </div>
+</div>
+
+<!-- Journal Overlay -->
+<div class="overlay hidden" id="overlay-journal">
+  <div class="overlay-panel">
+    <div class="overlay-header">
+      <span>TAGEBUCH DER ERINNERUNGEN</span>
+      <button class="overlay-close" onclick="closeOverlay('overlay-journal')">✕</button>
+    </div>
+    <div class="overlay-content" id="journal-content">Laden…</div>
+  </div>
+</div>
+
+<!-- Codex Overlay -->
+<div class="overlay hidden" id="overlay-codex">
+  <div class="overlay-panel">
+    <div class="overlay-header">
+      <span>CODEX DER DUNKELHEIT</span>
+      <button class="overlay-close" onclick="closeOverlay('overlay-codex')">✕</button>
+    </div>
+    <div class="overlay-content" id="codex-content">Laden…</div>
+  </div>
+</div>
+
+<!-- Stats Overlay -->
+<div class="overlay hidden" id="overlay-stats">
+  <div class="overlay-panel">
+    <div class="overlay-header">
+      <span>STATISTIKEN</span>
+      <button class="overlay-close" onclick="closeOverlay('overlay-stats')">✕</button>
+    </div>
+    <div class="overlay-content" id="stats-content">Laden…</div>
+  </div>
+</div>
+
+<!-- NPC Dialogue Overlay -->
+<div class="overlay hidden" id="overlay-npc">
+  <div class="overlay-panel npc-panel">
+    <div class="overlay-header">
+      <span id="npc-overlay-title">—</span>
+      <button class="overlay-close" onclick="closeOverlay('overlay-npc')">✕</button>
+    </div>
+    <div class="npc-dialogue-log" id="npc-dialogue-log"></div>
+    <div class="npc-input-row">
+      <input type="text" id="npc-input" placeholder="Deine Frage…" maxlength="300" autocomplete="off">
+      <button onclick="sendNpcMessage()">→</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Overlay -->
+<div class="overlay hidden" id="overlay-settings">
+  <div class="overlay-panel">
+    <div class="overlay-header">
+      <span>EINSTELLUNGEN</span>
+      <button class="overlay-close" onclick="closeOverlay('overlay-settings')">✕</button>
+    </div>
+    <div class="settings-body">
+      <div class="setting-row">
+        <label>Schreibmaschinen-Effekt</label>
+        <input type="checkbox" id="set-typewriter" checked>
+      </div>
+      <div class="setting-row">
+        <label>Schreibgeschwindigkeit</label>
+        <select id="set-tw-speed">
+          <option value="80">Langsam</option>
+          <option value="40" selected>Normal</option>
+          <option value="15">Schnell</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label>Schriftgrösse</label>
+        <select id="set-font-size">
+          <option value="13px">Klein</option>
+          <option value="15px" selected>Normal</option>
+          <option value="17px">Groß</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <button class="setting-danger-btn" onclick="if(confirm('Zurück zum Hauptmenü?'))window.location='/'">Hauptmenü</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Death Screen -->
+<div class="overlay hidden" id="overlay-death">
+  <div class="overlay-panel death-panel">
+    <div class="death-title">DU BIST GEFALLEN</div>
+    <p class="death-text">Die Dunkelheit hat dich geholt.<br>Deine Seele bleibt zurück.</p>
+    <form action="/delete_game/{{ snap.session_id }}" method="post" style="text-align:center"
+          onsubmit="return true">
+      <button type="submit" class="death-btn">Seele opfern &amp; neu beginnen</button>
+    </form>
+    <a href="/" class="death-btn" style="background:rgba(20,20,40,0.6);margin-top:8px;font-size:0.75rem;color:#505068;">Nur zur Startseite</a>
+  </div>
+</div>
+
+<!-- ── SHOP OVERLAY ─────────────────────────────── -->
+<div class="overlay hidden" id="overlay-shop">
+  <div class="overlay-panel">
+    <div class="overlay-header">
+      <span id="shop-title">LADEN</span>
+      <button class="overlay-close" onclick="closeOverlay('overlay-shop')">✕</button>
+    </div>
+    <div class="overlay-content" id="shop-content">Laden…</div>
+  </div>
+</div>
+
+<!-- ── ARENA OVERLAY ────────────────────────────── -->
+<div class="overlay hidden" id="overlay-arena">
+  <div class="overlay-panel">
+    <div class="overlay-header">
+      <span>DIE WEISSE ARENA</span>
+      <button class="overlay-close" onclick="closeOverlay('overlay-arena')">✕</button>
+    </div>
+    <div class="overlay-content">
+      <p style="color:#6a3a6a;font-style:italic;margin-bottom:18px">
+        Setze deinen Ruhm aufs Spiel. Wähle was du riskierst — dann kämpfe.
+      </p>
+      <div class="setting-row">
+        <label style="color:#666">Gold wetten</label>
+        <input type="number" id="arena-bet-gold" min="0" value="0"
+               style="width:80px;background:#0a0a14;border:1px solid #1a1a28;color:#b8b8c8;padding:4px;text-align:right">
+      </div>
+      <div class="setting-row" style="margin-top:10px">
+        <label style="color:#666">Item wetten (optional)</label>
+        <select id="arena-bet-item"
+                style="background:#0a0a14;border:1px solid #1a1a28;color:#b8b8c8;padding:4px">
+          <option value="">— kein Item —</option>
+        </select>
+      </div>
+      <p id="arena-error" style="color:#8b0000;font-size:0.8rem;margin-top:8px;min-height:1.2em"></p>
+      <button class="btn-enter" style="margin-top:16px;max-width:100%" onclick="startArenaBout()">
+        In die Arena eintreten
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── WORLD EVENT TOASTS ────────────────────────── -->
+<div id="world-toast-container" style="
+  position:fixed;bottom:80px;right:16px;z-index:900;
+  display:flex;flex-direction:column;gap:8px;pointer-events:none;
+  max-width:320px;"></div>
+
+
+<!-- Danger vignette (HP-based red overlay) -->
+<div class="danger-vignette" id="danger-vignette"></div>
+
+<!-- ════════════════════════════════════════════
+     INIT (MUSS vor skotos.js stehen!)
+════════════════════════════════════════════ -->
+<script>
+window.SKOTOS_STATE   = {{ snap | tojson }};
+window.SKOTOS_COMBAT  = {{ 'true' if snap.in_combat else 'false' }};
+</script>
+<script>
+// ══ SHOP ══════════════════════════════════════════════════
+function openShop() {
+  fetch('/api/shop')
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) { showWorldEvent(data.error, 'danger'); return; }
+      var html = '<div style="margin-bottom:12px;color:#666;font-size:0.75rem">Gold: <b style="color:#c8a828">' + data.player_gold + '</b></div>';
+      document.getElementById('shop-title').textContent =
+        ({markt:'SCHATTENMARKT', schmiede:'SCHMIEDE', taverne:'SCHWARZE SCHENKE'}[data.loc] || 'LADEN');
+
+      if (data.items && data.items.length) {
+        html += '<table style="width:100%;border-collapse:collapse">';
+        data.items.forEach(function(it) {
+          html += '<tr style="border-bottom:1px solid #111">' +
+            '<td style="padding:6px 4px;color:#c8a828">' + it.name + '</td>' +
+            '<td style="padding:6px 4px;color:#555;font-size:0.8rem">' + it.desc + '</td>' +
+            '<td style="padding:6px 4px;text-align:right;white-space:nowrap">' +
+            '<span style="color:#c8a828">' + it.preis + 'G</span> ' +
+            '<button class="exit-btn" style="margin:0" onclick="buyItem(\'' + it.name.replace(/'/g,"\'") + '\')">' +
+            'Kaufen</button></td></tr>';
+        });
+        html += '</table>';
+      }
+
+      if (data.upgrades && data.upgrades.length) {
+        html += '<div style="margin-top:20px;color:#922;font-size:0.72rem;letter-spacing:0.2em">UPGRADES</div>';
+        html += '<table style="width:100%;border-collapse:collapse;margin-top:8px">';
+        data.upgrades.forEach(function(upg) {
+          html += '<tr style="border-bottom:1px solid #111">' +
+            '<td style="padding:6px 4px;color:#b8a0a0">' + upg.name + '</td>' +
+            '<td style="padding:6px 4px;color:#555;font-size:0.8rem">+' + upg.bonus +
+            ' ' + upg.stat.toUpperCase() + '</td>' +
+            '<td style="padding:6px 4px;text-align:right;white-space:nowrap">' +
+            '<span style="color:#c8a828">' + upg.cost + 'G</span> ' +
+            '<button class="exit-btn" style="margin:0" onclick="doUpgrade(\'' + upg.key + '\')">' +
+            'Kauf</button></td></tr>';
+        });
+        html += '</table>';
+      }
+
+      document.getElementById('shop-content').innerHTML = html;
+      openOverlay('overlay-shop');
+    });
+}
+
+function buyItem(name) {
+  fetch('/api/shop/buy', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({item: name})})
+    .then(r => r.json())
+    .then(d => {
+      if (d.ok) { showWorldEvent(d.msg, 'story'); if(d.state) updateSidebar(d.state); openShop(); }
+      else showWorldEvent(d.msg || d.error, 'danger');
+    });
+}
+
+function doUpgrade(type) {
+  fetch('/api/upgrade', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({type: type})})
+    .then(r => r.json())
+    .then(d => {
+      if (d.ok) { showWorldEvent(d.msg, 'story'); if(d.state) updateSidebar(d.state); openShop(); }
+      else showWorldEvent(d.msg || d.error, 'danger');
+    });
+}
+
+// ══ ARENA ═════════════════════════════════════════════════
+function openArena() {
+  // Populate item select
+  var sel = document.getElementById('arena-bet-item');
+  sel.innerHTML = '<option value="">— kein Item —</option>';
+  (window.SKOTOS_STATE.inventar || []).forEach(function(it) {
+    var opt = document.createElement('option');
+    opt.value = it.name; opt.textContent = it.name;
+    sel.appendChild(opt);
+  });
+  document.getElementById('arena-error').textContent = '';
+  openOverlay('overlay-arena');
+}
+
+function startArenaBout() {
+  var gold = parseInt(document.getElementById('arena-bet-gold').value) || 0;
+  var item = document.getElementById('arena-bet-item').value;
+  document.getElementById('arena-error').textContent = '';
+  fetch('/api/arena/challenge', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({bet_gold: gold, bet_item: item})})
+    .then(r => r.json())
+    .then(d => {
+      if (d.error) { document.getElementById('arena-error').textContent = d.error; return; }
+      closeOverlay('overlay-arena');
+      if (d.state) updateState(d.state);
+      if (d.opponent) {
+        addLog('system',
+          '\u2014 Weiße Arena: ' + d.opponent.name + ' tritt an. \u2014 ' + d.opponent.desc);
+      }
+      if (d.combat) startCombatFromArena(d.combat);
+    });
+}
+
+// ══ WORLD EVENTS POLLING ══════════════════════════════════
+function showWorldEvent(text, typ) {
+  var c = document.getElementById('world-toast-container');
+  var toast = document.createElement('div');
+  var color = typ === 'danger' ? '#8b0000' : typ === 'omen' ? '#6a3a6a' : '#1a2a3a';
+  toast.style.cssText = 'background:' + color + ';border:1px solid rgba(255,255,255,0.05);' +
+    'color:#b8b8c8;padding:10px 14px;font-size:0.78rem;line-height:1.5;' +
+    'border-radius:2px;opacity:0;transition:opacity 0.6s;pointer-events:none;' +
+    'font-style:italic;letter-spacing:0.02em;';
+  toast.textContent = text;
+  c.appendChild(toast);
+  requestAnimationFrame(function() {
+    requestAnimationFrame(function() { toast.style.opacity = '1'; });
+  });
+  setTimeout(function() {
+    toast.style.opacity = '0';
+    setTimeout(function() { toast.remove(); }, 700);
+  }, 7000);
+}
+
+function pollWorldEvents() {
+  fetch('/api/world_events')
+    .then(r => r.json())
+    .then(d => {
+      (d.events || []).forEach(function(e) {
+        var text = (e.content && e.content.text) ? e.content.text : '';
+        if (text) showWorldEvent(text, e.type === 'global' ? (e.content.typ || 'story') : 'ambient');
+      });
+    })
+    .catch(function(){});
+}
+
+// Dynamischer Boss-Alert
+function checkDynamicBoss(state) {
+  if (state && state.has_dynamic_boss) {
+    showWorldEvent('Ein adaptiver Boss lauert in den Schatten. Er kennt deine Schwächen.', 'danger');
+  }
+}
+
+// Globale updateState-Erweiterung (sidebar + arena/shop buttons)
+function updateState(state) {
+  if (typeof updateSidebar === 'function') updateSidebar(state);
+  window.SKOTOS_STATE = state;
+  checkDynamicBoss(state);
+}
+
+// ══ Combat panel helper (re-usable) ═══════════════════════
+function startCombatFromArena(combat) {
+  // Trigger combat panel from arena challenge response
+  if (typeof showCombatPanel === 'function') showCombatPanel(true);
+  if (typeof updateCombatUI === 'function' && combat) updateCombatUI(combat, window.SKOTOS_STATE);
+}
+
+// Arena result display
+window.addEventListener('arena_result', function(e) {
+  var r = e.detail;
+  showWorldEvent((r.won ? '🏆 ' : '💀 ') + (r.msg || ''), r.won ? 'story' : 'danger');
+});
+
+// Start polling
+setInterval(pollWorldEvents, 35000);
+setTimeout(pollWorldEvents, 8000);
+</script>
+<script src="/static/skotos.js"></script>
+
+</body>
+</html>
